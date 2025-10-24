@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+      <title>Handloom Quantum Assignment Demo</title>
+      <style>
+        body { 
+          font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; 
+          margin: 24px; 
+background-color:white;
+          background-size: 400% 400%; 
+          animation: gradientShift 10s ease-in-out infinite, pulse 4s ease-in-out infinite alternate; 
+          color: #ffffff; 
+          overflow-x: hidden; 
+          opacity:90%;
+        }
+        @keyframes gradientShift {
+          0% { background-position: 0% 50%; }
+          25% { background-position: 100% 50%; }
+          50% { background-position: 100% 0%; }
+          75% { background-position: 0% 100%; }
+          100% { background-position: 0% 50%; }
+        }
+        @keyframes pulse {
+          0% { filter: brightness(1); }
+          100% { filter: brightness(1.1); }
+        }
+        h1 { 
+          margin-bottom: 8px; 
+          color: #160f0f; 
+          animation: textGlow 3s ease-in-out infinite alternate; 
+        }
+        @keyframes textGlow {
+          0% { text-shadow: 0 0 5px rgba(255, 255, 255, 0.5); }
+          100% { text-shadow: 0 0 20px rgba(255, 255, 255, 0.8); }
+        }
+        textarea { width: 100%; height: 120px; transition: border-color 0.3s ease; }
+        textarea:focus { border-color: #f4e4bc; box-shadow: 0 0 5px rgba(244, 228, 188, 0.5); }
+        button { 
+          padding: 10px 16px; 
+          margin-top: 8px; 
+          cursor: pointer; 
+          transition: all 0.3s ease; 
+          background-color: #8d6e63; 
+          color: #ffffff; 
+          border: none; 
+          border-radius: 6px; 
+        }
+        button:hover { 
+          background-color: #a1887f; 
+          transform: scale(1.05); 
+          box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2); 
+        }
+        .row { display:flex; gap:16px; align-items:flex-start; }
+        .card { 
+          border:1px solid #ddd; 
+          border-radius:12px; 
+          padding:16px; 
+          box-shadow: 0 4px 10px rgba(0,0,0,0.05); 
+          background-color: rgba(209, 179, 140, 0.979);
+          animation: cardFadeIn 1.5s ease-in-out, cardBounce 2s ease-in-out infinite alternate; 
+          color: #333; 
+          transition: transform 0.3s ease; 
+        }
+        .card:hover { transform: translateY(-5px); }
+        @keyframes cardFadeIn {
+          from { opacity: 0; transform: translateY(30px) scale(0.95); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes cardBounce {
+          0% { box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+          100% { box-shadow: 0 8px 20px rgba(0,0,0,0.1); }
+        }
+        table { 
+          border-collapse: collapse; 
+          width: 100%; 
+          margin-top: 8px; 
+          animation: tableSlideIn 1s ease-out; 
+        }
+        @keyframes tableSlideIn {
+          from { opacity: 0; transform: translateX(-20px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: center; transition: background-color 0.3s ease; }
+        th:hover, td:hover { background-color: #f0e68c; }
+        .small { font-size: 12px; color: #666; }
+        .grid { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+        @media (max-width: 900px){ .grid { grid-template-columns: 1fr; } }
+        code { background: #f6f8fa; padding: 2px 4px; border-radius: 6px; }
+      </style>
+    </head>
+    <body>
+      <h1>Handloom Quantum Assignment Demo</h1>
+      <h3 class="small" style="color: #160f0f;">Enter a cost matrix with rows = orders and columns = weavers. Example has 5 orders × 3 weavers.</h3>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Input</h3>
+          <label>Cost Matrix (comma-separated rows):</label>
+          <textarea id="matrixInput">3,6,2
+4,3,5
+2,4,3
+6,2,4
+5,3,6</textarea>
+
+          <label>Penalty (QUBO constraint strength)</label>
+          <input id="penalty" type="number" value="10" step="1" min="1"/>
+
+          <label>Solver</label>
+          <select id="solver">
+            <option value="quantum_local">Quantum (local simulated annealing)</option>
+            <option value="classical">Classical only</option>
+          </select>
+
+          <button id="runBtn">Optimize</button>
+          <p class="small">Backend must be running at <code>http://127.0.0.1:8000</code>.</p>
+        </div>
+
+        <div class="card">
+          <h3>Results</h3>
+          <div id="results"></div>
+        </div>
+      </div>
+
+      <script>
+        function parseMatrix(text) {
+          return text
+            .trim()
+            .split(/[\r\n]+/)
+            .map(line => line.split(",").map(n => parseFloat(n.trim())));
+        }
+
+        function renderTable(title, data) {
+          const rows = data.assignment.map(item => `
+            <tr><td>${item.order}</td><td>${item.weaver}</td><td>${item.cost}</td></tr>
+          `).join("");
+          return `
+            <h4>${title}</h4>
+            <table>
+              <thead><tr><th>Order</th><th>Weaver</th><th>Cost</th></tr></thead>
+              <tbody>${rows}</tbody>
+              <tfoot><tr><td colspan="2"><b>Total</b></td><td><b>${data.total_cost}</b></td></tr></tfoot>
+            </table>
+          `;
+        }
+
+        async function optimize() {
+          const matrix = parseMatrix(document.getElementById("matrixInput").value);
+          const penalty = parseFloat(document.getElementById("penalty").value || "10");
+          const solver = document.getElementById("solver").value;
+
+          const payload = { cost_matrix: matrix, penalty, solver };
+          const res = await fetch("http://127.0.0.1:8000/optimize", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const json = await res.json();
+
+          const classicalHTML = renderTable("Classical (CP-SAT)", json.classical);
+          const quantumHTML   = renderTable("Quantum (local SA)", json.quantum);
+
+          document.getElementById("results").innerHTML = classicalHTML + quantumHTML;
+        }
+
+        document.getElementById("runBtn").addEventListener("click", optimize);
+      </script>
+    </body>
+    </html>
